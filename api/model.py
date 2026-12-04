@@ -5,8 +5,18 @@ predict() de sentiment_app.predict, qui charge models/sentiment.joblib une seule
 """
 from __future__ import annotations
 
+import logging
+import os
+from pathlib import Path
+
+from sentiment_app.predict import chemin_modele
 from sentiment_app.predict import charger_modele
 from sentiment_app.predict import predict as _predict
+
+logger = logging.getLogger("uvicorn.error")
+
+_DEFAUT = Path(__file__).resolve().parents[1] / "models" / "sentiment.joblib"
+MODEL_PATH = Path(os.getenv("MODEL_PATH", str(_DEFAUT)))
 
 SEUIL_ABSTENTION = 0.60
 
@@ -17,7 +27,9 @@ class SentimentClassifier:
     model_name = "tfidf-logreg (TP2, models/sentiment.joblib)"
 
     def __init__(self) -> None:
+        chemin = chemin_modele()
         charger_modele()  # lève FileNotFoundError si absent
+        logger.info("Modèle chargé depuis %s", chemin)
 
     def predict(self, text: str) -> dict:
         """Renvoie {'label': 'POSITIVE'|'NEGATIVE'|'INDETERMINE', 'score': float, 'text': aperçu}."""

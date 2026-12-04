@@ -43,7 +43,30 @@ python src/train.py
 ```powershell
 pytest -v
 ```
-*(Attendu : **82 tests passés au vert**, 0 échec)*
+*(Attendu : **82 tests passés au vert**, 0 échec, plus les tests de conformité Docker)*
+
+### 4. Lancer l'API et l'interface avec Docker
+
+Docker Desktop doit être démarré, moteur Linux (WSL 2). Le fichier `models/sentiment.joblib` est monté dans le conteneur : il n'entre ni dans l'image, ni dans Git.
+
+```powershell
+Copy-Item .env.example .env
+python src/make_demo.py
+python src/train.py
+docker compose up -d --build --wait
+```
+
+| Service | Adresse |
+| --- | --- |
+| API, santé | http://localhost:8000/health |
+| API, documentation | http://localhost:8000/docs |
+| Interface | http://localhost:8501 |
+
+```powershell
+docker compose down
+```
+
+MLflow est facultatif : `docker compose --profile tracking up -d mlflow`. Les mesures du TP6 sont dans `docs/RAPPORT_TP6.md`.
 
 ---
 
@@ -114,6 +137,8 @@ powershell -ExecutionPolicy Bypass -File scripts\e2e_spring.ps1
 
 ```text
 sentiment-app/
+├── Dockerfile            # image API, construction en deux étapes
+├── docker-compose.yml    # api, ui, MLflow (profil tracking)
 ├── sentiment_app/        # Paquet Python officiel (TP6)
 │   ├── __init__.py       # Déclaration de version unique (__version__ = "0.6.0")
 │   ├── __main__.py       # Point d'entrée pour python -m sentiment_app
@@ -172,4 +197,4 @@ sentiment-app/
 
 | Rôle | Nom | Identifiant GitHub | Travail réalisé |
 | --- | --- | --- | --- |
-| Étudiant | Hamza Essamoudi | @Hamza3124 | **TP1 à TP6 + Spring Boot** : Cadrage, Entraînement & SHAP, API FastAPI, Biais & Abstention, Frontend Streamlit, Microservice Java Spring Boot, Packaging Python & Distribution Wheel |
+| Étudiant | Hamza Essamoudi | [@Hamza3124](https://github.com/Hamza3124) | **TP1 à TP6 + Spring Boot** : Cadrage, Entraînement & SHAP, API FastAPI, Biais & Abstention, Frontend Streamlit, Microservice Java Spring Boot, Packaging Python, conteneurisation Docker Compose |

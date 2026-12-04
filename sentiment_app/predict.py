@@ -16,7 +16,12 @@ RACINE = Path(__file__).resolve().parents[1]
 
 
 def chemin_modele() -> Path:
-    return Path(os.environ.get("SENTIMENT_MODELE") or RACINE / "models" / "sentiment.joblib")
+    """SENTIMENT_MODELE (paquet), sinon MODEL_PATH (conteneur), sinon models/sentiment.joblib."""
+    if os.environ.get("SENTIMENT_MODELE"):
+        return Path(os.environ["SENTIMENT_MODELE"])
+    if os.environ.get("MODEL_PATH"):
+        return Path(os.environ["MODEL_PATH"])
+    return RACINE / "models" / "sentiment.joblib"
 
 
 MODELE = chemin_modele()

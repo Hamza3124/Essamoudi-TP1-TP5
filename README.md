@@ -198,5 +198,5 @@ sentiment-app/
 | Nom | Identifiant GitHub | Travail réalisé |
 | --- | --- | --- |
 | Hamza Essamoudi | [@Hamza3124](https://github.com/Hamza3124) | **TP1 à TP6 + Spring Boot** : Cadrage, Entraînement & SHAP, API FastAPI, Biais & Abstention, Frontend Streamlit, Microservice Java Spring Boot, Packaging Python, conteneurisation Docker Compose |
-| Ghita El Hajjouji | [@Baexsy](https://github.com/Baexsy) | Membre du groupe |
+| Ghita El Hajjouji | [@Baexsy](https://github.com/Baexsy) | **TP1 à TP6 + Spring Boot** : Cadrage, Entraînement & SHAP, API FastAPI, Biais & Abstention, Frontend Streamlit, Microservice Java Spring Boot, Packaging Python, conteneurisation Docker Compose |
 | Salma Ouahmane | salmaouahmane97 | Membre du groupe |

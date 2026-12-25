@@ -27,8 +27,10 @@ if not hasattr(State, "classifier"):
     )
 
 from api.model import load_model
+from api.rag_router import router as rag_router
 from api.schemas import HealthResponse, PredictRequest, PredictResponse
 from api.v1 import router as v1_router
+from rag.generate import RagPipeline
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("sentiment_api")
@@ -40,6 +42,7 @@ async def lifespan(app: FastAPI):
     logger.info("Démarrage de l'API...")
     app.state.classifier = load_model()
     logger.info("Modèle chargé avec succès : %s", app.state.classifier.model_name)
+    app.state.rag = RagPipeline()
     yield
     logger.info("Arrêt de l'API")
 
@@ -103,6 +106,7 @@ async def http_exception_handler(request: Request, exc: HTTPException):
 
 
 app.include_router(v1_router)
+app.include_router(rag_router)
 
 
 def _classifier():

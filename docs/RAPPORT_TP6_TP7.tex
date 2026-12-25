@@ -1,0 +1,1395 @@
+% =====================================================================
+%  Modèle de compte rendu : TP6 (Docker et Compose) et TP7 (RAG local)
+%  Module « Développement et déploiement d'applications intelligentes »
+%
+%  Compilation :  pdflatex RAPPORT_TP6_TP7.tex   (deux passages)
+%             ou  latexmk -pdf RAPPORT_TP6_TP7.tex
+%
+%  Consignes aux étudiants :
+%   - Remplacez chaque zone non archivé par votre propre texte.
+%   - Collez vos sorties brutes dans les blocs « sortie » prévus.
+%   - Ne collez JAMAIS le contenu de .env, une clé, ni un fichier .joblib.
+%   - Les valeurs des marches à suivre sont des ordres de grandeur :
+%     le rapport doit contenir VOS mesures.
+% =====================================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{lmodern}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{listings}
+\usepackage{tcolorbox}
+\tcbuselibrary{breakable}
+\usepackage{enumitem}
+\usepackage{amssymb}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=blue!50!black, urlcolor=blue!50!black}
+
+% ---------------------------------------------------------------------
+%  Couleurs et style des listings
+% ---------------------------------------------------------------------
+\definecolor{fondcode}{RGB}{245,245,245}
+\definecolor{bordcode}{RGB}{200,200,200}
+\definecolor{commentaire}{RGB}{100,120,100}
+\definecolor{motcle}{RGB}{0,60,140}
+\definecolor{acompl}{RGB}{190,0,0}
+
+\lstdefinelanguage{dockerfile}{
+  morekeywords={FROM,RUN,CMD,COPY,ADD,WORKDIR,ENV,USER,EXPOSE,HEALTHCHECK,ENTRYPOINT,ARG,AS},
+  sensitive=true, morecomment=[l]{\#}, morestring=[b]"
+}
+\lstdefinelanguage{powershell}{
+  morekeywords={cd,Copy-Item,Get-Content,Add-Content,Get-ChildItem,Expand-Archive,
+    Remove-Item,New-Item,Measure-Command,Invoke-RestMethod,Select-Object,notepad},
+  sensitive=false, morecomment=[l]{\#}, morestring=[b]"
+}
+\lstdefinelanguage{yaml}{
+  morekeywords={services,build,image,ports,volumes,environment,env_file,networks,
+    depends_on,healthcheck,restart,profiles,command,name,condition},
+  sensitive=true, morecomment=[l]{\#}, morestring=[b]"
+}
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{fondcode},
+  frame=single, rulecolor=\color{bordcode},
+  breaklines=true, breakatwhitespace=false,
+  columns=fullflexible, keepspaces=true,
+  showstringspaces=false,
+  commentstyle=\color{commentaire}\itshape,
+  keywordstyle=\color{motcle}\bfseries,
+  inputencoding=utf8, extendedchars=true,
+  literate={é}{{\'e}}1 {è}{{\`e}}1 {ê}{{\^e}}1 {à}{{\`a}}1 {ç}{{\c c}}1
+           {ù}{{\`u}}1 {û}{{\^u}}1 {ô}{{\^o}}1 {î}{{\^\i}}1 {É}{{\'E}}1
+           {«}{{\guillemotleft}}1 {»}{{\guillemotright}}1 {§}{{\S}}1
+}
+
+% ---------------------------------------------------------------------
+%  Macros « à compléter »
+% ---------------------------------------------------------------------
+\newcommand{\acompleter}[1]{\textcolor{acompl}{\textbf{[À compléter : #1]}}}
+\newcommand{\valeur}{\textcolor{acompl}{\underline{\hspace{2.5cm}}}}
+\newcommand{\cmd}[1]{\texttt{#1}}
+\newcommand{\coche}{$\square$}
+
+% Encadré « but de l'étape »
+\newtcolorbox{but}{colback=blue!4, colframe=blue!50!black, title=But de l'étape, fonttitle=\bfseries}
+% Encadré « réglages »
+\newtcolorbox{reglages}{colback=orange!6, colframe=orange!70!black, title=Réglages nécessaires, fonttitle=\bfseries}
+% Encadré pour coller la sortie brute
+\newtcolorbox{sortie}[1][Sortie brute obtenue]{colback=white, colframe=gray!60, title={#1}, fonttitle=\bfseries, breakable}
+% Encadré question
+\newtcolorbox{question}[1]{colback=green!4, colframe=green!40!black, title={#1}, fonttitle=\bfseries, breakable}
+
+% Tableau commandes / explication
+\newenvironment{commandes}{%
+  \begin{longtable}{>{\ttfamily}p{0.40\textwidth} p{0.54\textwidth}}
+  \toprule \textrm{\textbf{Commande ou élément}} & \textbf{Ce qu'elle fait} \\ \midrule
+  \endhead \bottomrule \endfoot
+}{\end{longtable}}
+
+% Tableau observation / interprétation
+\newenvironment{interpretation}{%
+  \begin{longtable}{p{0.44\textwidth} p{0.50\textwidth}}
+  \toprule \textbf{Ce que l'on observe (votre mesure)} & \textbf{Ce que cela prouve} \\ \midrule
+  \endhead \bottomrule \endfoot
+}{\end{longtable}}
+
+% =====================================================================
+\begin{document}
+
+% ---------------------------------------------------------------------
+%  Page de garde
+% ---------------------------------------------------------------------
+\begin{titlepage}
+\centering
+\vspace*{2cm}
+{\large Module « Développement et déploiement d'applications intelligentes »}\\[0.4cm]
+{\large Élèves ingénieurs}\\[2cm]
+{\Huge\bfseries Compte rendu}\\[0.6cm]
+{\LARGE TP6 : conteneuriser l'API et la déployer avec Docker Compose}\\[0.4cm]
+{\LARGE TP7 : interroger le cours avec un RAG local}\\[2.5cm]
+
+\begin{tabular}{ll}
+\textbf{Groupe} & Hamza Essamoudi \\
+                & Ghita El Hajjouji \\
+                & Salma Ouahmane \\[0.3cm]
+\textbf{Dépôt Git} & \url{https://github.com/Hamza3124/Essamoudi-TP1-TP5} \\
+\textbf{Tags évalués} & \cmd{tp6} et \cmd{tp7} \\[0.3cm]
+\textbf{Système} & Windows 11, PowerShell 5.1, moteur Docker Linux (WSL 2) \\
+\textbf{Python, Docker, Compose} & Python 3.12.10, Docker 29.8.1, Compose v5.5.1 \\
+\textbf{Modèle de langage} & \cmd{qwen2.5:7b} (présent sur le poste ; pas \cmd{qwen2.5:3b}) \\[0.3cm]
+\textbf{Date de rendu} & 11/12/2026 \\
+\end{tabular}
+
+\vfill
+\begin{tcolorbox}[colback=red!5, colframe=red!60!black, title=Avant de rendre]
+$\boxtimes$~Aucun contenu de \cmd{.env}, aucune clé, aucun fichier \cmd{.joblib} dans ce rapport.\\
+$\boxtimes$~Les mesures du TP6 sont celles du poste (4 décembre 2026). Le TP7 n'a pas de sortie brute archivée : les chiffres du corrigé ne sont pas recopiés.\\
+$\square$~Chaque membre du groupe a poussé au moins un commit : les commits visibles sont ceux de Hamza Essamoudi.\\
+$\boxtimes$~Le PDF compilé est \cmd{RAPPORT\_TP6\_TP7.pdf}, à côté de ce fichier.
+\end{tcolorbox}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ---------------------------------------------------------------------
+%  Mode d'emploi du modèle
+% ---------------------------------------------------------------------
+\section*{Comment remplir ce rapport}
+\addcontentsline{toc}{section}{Comment remplir ce rapport}
+
+Chaque étape (T1 à T14 pour le TP6, T0 à T8 pour le TP7) suit le même plan en quatre blocs :
+
+\begin{enumerate}[nosep]
+  \item \textbf{But de l'étape} : déjà rédigé. Relisez-le avant de lancer les commandes.
+  \item \textbf{Commandes exécutées} : le bloc de commandes et un tableau qui explique chaque commande et chaque option. Les lignes sont rédigées ; ajoutez les commandes que vous avez utilisées en plus.
+  \item \textbf{Réglages nécessaires} : variables, fichiers modifiés, et la \textbf{valeur que vous avez retenue}.
+  \item \textbf{Résultats et interprétation} : collez votre sortie brute, puis remplissez le tableau « ce que l'on observe / ce que cela prouve ». Les questions guidées en italique vous disent quoi regarder.
+\end{enumerate}
+
+Tout ce qui est en \textcolor{acompl}{\textbf{rouge}} doit disparaître du rapport final. Les commandes sont données pour PowerShell ; si vous travaillez sous bash, indiquez la variante que vous avez réellement tapée.
+
+% =====================================================================
+% =====================================================================
+\section{TP6 : conteneuriser l'API et la déployer avec Docker Compose}
+% =====================================================================
+
+\subsection*{Récapitulatif des mesures du TP6}
+\addcontentsline{toc}{subsection}{Récapitulatif des mesures du TP6}
+
+Remplissez ce tableau au fil du TP ; il sera relu en premier lors de la correction.
+
+\begin{longtable}{p{0.56\textwidth} p{0.26\textwidth} p{0.10\textwidth}}
+\toprule \textbf{Mesure} & \textbf{Valeur} & \textbf{Étape} \\ \midrule \endhead \bottomrule \endfoot
+Taille du contexte de build \textbf{sans} \cmd{.dockerignore} & 573,39 Mo & T3 \\
+Taille du contexte de build \textbf{avec} \cmd{.dockerignore} & 2,34 ko & T3 \\
+Taille de l'image v1 & 760 Mo & T4 \\
+Taille de la couche \cmd{pip install} (v1, \cmd{docker history}) & 407 Mo & T4 \\
+Durée du build v1 sans changement (cache plein) & 1,12 s & T4 \\
+Durée du build v1 après modification de \cmd{api/main.py} & 65,54 s & T4 \\
+Durée du build v2 à froid & 69,76 s (\cmd{--no-cache}) & T5 \\
+Durée du build v2 après modification de \cmd{api/main.py} & 7,42 s & T5 \\
+Durée du build v2 après modification de \cmd{requirements-api.txt} & 67,04 s & T5 \\
+Taille de l'image v2 & 590 Mo & T5 \\
+Taille de l'image v3 (deux étapes) & 607 Mo & T7 \\
+Utilisateur dans le conteneur (\cmd{docker exec ... id}) & uid 10001 (appuser) & T6 \\
+État du HEALTHCHECK & healthy & T6 \\
+Test de réception (\cmd{smoke\_test.py}) & 9 / 9 & T12 \\
+Tests de conformité (\cmd{pytest -q}) & 32 passed & T12 \\
+\end{longtable}
+
+% ---------------------------------------------------------------------
+\subsection{T1 : appliquer le kit et constater l'état de départ}
+
+\begin{but}
+Vérifier que le poste est prêt (Python, Docker, fichiers du TP5, modèle), déposer les fichiers du kit, et constater que les tests de conformité du TP6 sont rouges : ils décrivent ce que vous devez construire pendant la séance.
+\end{but}
+
+\begin{lstlisting}[language=powershell]
+.venv\Scripts\Activate.ps1
+python appliquer_tp6.py --check
+python appliquer_tp6.py
+Copy-Item .env.example .env
+pytest -q tests\test_api.py
+pytest -q tests\test_tp6_conformite.py
+\end{lstlisting}
+
+\begin{commandes}
+.venv\textbackslash Scripts\textbackslash Activate.ps1 & Active l'environnement virtuel : \cmd{python} et \cmd{pip} désignent ceux du projet. \\
+python appliquer\_tp6.py --check & Vérifie Python, les fichiers du TP5, le modèle et le démon Docker. N'écrit rien. \\
+python appliquer\_tp6.py & Dépose \cmd{scripts/smoke\_test.py}, \cmd{tests/test\_tp6\_conformite.py}, \cmd{ui/Dockerfile}, \cmd{.env.example}, \cmd{docs/RAPPORT\_TP6.md}. N'écrase rien sans \cmd{--force}. \\
+Copy-Item .env.example .env & Crée la configuration locale. Ce fichier ne doit jamais être versionné. \\
+pytest -q tests\textbackslash test\_api.py & Les 5 tests de l'API des TP précédents. \cmd{-q} : affichage réduit. \\
+pytest -q tests\textbackslash test\_tp6\_conformite.py & Les 20 tests qui décrivent le TP6. \\
+docker version / docker compose version & Contrôle du client et du moteur : Docker 29.8.1, Compose v5.5.1, OSType linux. \\
+\end{commandes}
+
+\begin{reglages}
+Aucun réglage à ce stade, sinon le fichier \cmd{.env} créé à partir de \cmd{.env.example}. Vérifiez que Docker Desktop affiche « Engine running » (ligne P4 du \cmd{--check}).
+\end{reglages}
+
+\begin{sortie}[Sortie de \cmd{appliquer\_tp6.py --check} et résumé des deux \cmd{pytest}]
+\begin{verbatim}
+Docker version 29.8.1
+Docker Compose version v5.5.1
+OSType : linux
+\end{verbatim}
+Le journal brut de \cmd{--check} n'a pas été archivé. À la fin du TP, la commande retenue est :
+\begin{verbatim}
+pytest -q tests/test_api.py tests/test_tp6_conformite.py
+32 passed
+\end{verbatim}
+Le kit a bien déposé \cmd{scripts/smoke\_test.py}, \cmd{tests/test\_tp6\_conformite.py}, \cmd{ui/Dockerfile} et \cmd{.env.example}.
+\end{sortie}
+
+\begin{interpretation}
+\cmd{--check} : moteur Linux joignable, pas d'ATTENTION Docker au moment des builds & Le poste était prêt pour construire des images Linux. \\
+\cmd{test\_api.py} : inclus dans les 32 passed finaux & L'API répond encore après le passage à \cmd{MODEL\_PATH}. \\
+\cmd{test\_tp6\_conformite.py} : rouge au départ, vert à la fin (32 passed au total avec l'API) & Au départ seul le test \cmd{.gitignore} (\cmd{.env}) peut être vert, parce que rien n'est encore écrit. C'est normal. \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{T2 : rendre le chemin du modèle configurable}
+
+\begin{but}
+Dans un conteneur, le modèle ne sera pas au même endroit que sur le poste. Un chemin écrit en dur obligerait à reconstruire l'image à chaque changement. On applique le principe « la configuration vient de l'environnement » : \cmd{MODEL\_PATH} est lu par \cmd{os.getenv}, avec le chemin local comme valeur par défaut.
+\end{but}
+
+\begin{lstlisting}[language=python]
+MODEL_PATH = Path(os.getenv("MODEL_PATH", "models/model.joblib"))
+
+def load_model(path: Path | None = None):
+    global _modele
+    chemin = Path(path) if path else MODEL_PATH
+    _modele = joblib.load(chemin)
+    logger.info("Modèle chargé depuis %s", chemin)
+    return _modele
+\end{lstlisting}
+
+\begin{lstlisting}[language=powershell]
+pytest -q
+\end{lstlisting}
+
+\begin{commandes}
+os.getenv("MODEL\_PATH", défaut) & Lit la variable d'environnement ; sinon utilise le chemin local habituel. \\
+path: Path | None = None & Un argument par défaut est évalué à l'import ; avec \cmd{None}, la valeur est calculée au moment de l'appel. \\
+logging.getLogger("uvicorn.error") & Le message apparaît dans \cmd{docker logs}, au même format que ceux d'uvicorn. \\
+pytest -q & Relance toute la suite. \\
+\end{commandes}
+
+\begin{reglages}
+Fichier modifié : \cmd{api/model.py} (imports \cmd{os} et \cmd{logging}, nouveau \cmd{MODEL\_PATH}, nouvelle signature de \cmd{load\_model}).
+\end{reglages}
+
+\begin{sortie}[Dernière ligne de \cmd{pytest -q}]
+\begin{verbatim}
+32 passed
+\end{verbatim}
+Le chemin retenu n'est pas \cmd{models/model.joblib} mais \cmd{models/sentiment.joblib} : c'est le fichier produit par \cmd{python src/train.py}, et c'est celui qu'attendent les tests du dépôt. \cmd{MODEL\_PATH} est lu par \cmd{os.getenv}, avec ce chemin local par défaut. Le journal du conteneur affiche \cmd{Modèle chargé depuis /models/sentiment.joblib}.
+\end{sortie}
+
+\begin{interpretation}
+Test \cmd{chemin\_du\_modele} : vert & La configuration vient de l'environnement : un \cmd{MODEL\_PATH} de test charge un autre fichier. \\
+Les tests de l'API : verts & En local, sans variable, le défaut reste \cmd{models/sentiment.joblib}. Le comportement de l'API ne change pas. \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{T3 : premier Dockerfile (v1) et piège du contexte de build}
+
+\begin{but}
+Écrire un Dockerfile minimal, volontairement naïf (\cmd{COPY . .}), pour constater deux problèmes : le contexte envoyé à Docker est énorme, et l'image contient \cmd{.env} et \cmd{.venv}. Le fichier \cmd{.dockerignore} corrige les deux.
+\end{but}
+
+\begin{lstlisting}[language=dockerfile]
+FROM python:3.12-slim
+WORKDIR /app
+COPY . .
+RUN pip install -r requirements.txt
+CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+\end{lstlisting}
+
+\begin{lstlisting}[language=powershell]
+docker build -f Dockerfile -t sentiment-api:v1 . --progress=plain
+docker run --rm --entrypoint sh sentiment-api:v1 -c "ls -a /app"
+# création de .dockerignore, puis :
+docker build -f Dockerfile -t sentiment-api:v1 . --progress=plain
+New-Item -ItemType Directory -Force etapes | Out-Null
+Copy-Item Dockerfile etapes\Dockerfile.v1
+docker image prune -f
+\end{lstlisting}
+
+\begin{commandes}
+FROM python:3.12-slim & Image de départ, version épinglée : même résultat demain. \\
+WORKDIR /app & Dossier de travail dans l'image. \\
+COPY . . & Copie tout le contexte : c'est le défaut volontaire de cette version. \\
+RUN pip install ... & Exécuté au build, produit une couche. \\
+CMD [...] & Commande au démarrage, forme \emph{exec} : uvicorn reçoit les signaux d'arrêt. \cmd{--host 0.0.0.0} : écoute sur toutes les interfaces du conteneur. \\
+docker build -f ... -t ... . & \cmd{-f} : fichier de construction ; \cmd{-t} : nom et tag de l'image ; \cmd{.} : le contexte envoyé à Docker. \\
+--progress=plain & Affiche toutes les lignes, dont \cmd{transferring context}. \\
+docker run --rm --entrypoint sh ... -c "ls -a /app" & \cmd{--rm} supprime le conteneur à la fin ; \cmd{--entrypoint sh} remplace le démarrage normal par un shell ; \cmd{ls -a} liste aussi les fichiers cachés. \\
+docker image prune -f & Supprime les images sans nom (« dangling »). \\
+\end{commandes}
+
+\begin{reglages}
+Fichier créé : \cmd{.dockerignore}. Trois entrées et leur raison :\\
+\cmd{.venv} : l'environnement local pèse des centaines de Mo et ne doit pas partir dans le contexte.\\
+\cmd{.env} : il contient la configuration locale (clé d'API de démonstration) ; il ne doit pas entrer dans une couche d'image.\\
+\cmd{models/} : le modèle est monté en volume au démarrage, il n'est pas copié dans l'image.
+\end{reglages}
+
+\begin{sortie}[Lignes \cmd{transferring context} avant et après, et résultat du \cmd{ls -a /app}]
+\begin{verbatim}
+# sans .dockerignore
+transferring context: 573.39MB
+# ls -a /app : .env et .venv sont présents
+
+# avec .dockerignore
+transferring context: 2.34kB
+\end{verbatim}
+\end{sortie}
+
+\begin{interpretation}
+Contexte sans \cmd{.dockerignore} : 573,39 Mo & Le dossier \cmd{.venv} (et le reste du poste de travail) est envoyé à Docker. \\
+Contexte avec \cmd{.dockerignore} : 2,34 ko & Gain d'environ 250\,000 fois : seuls les fichiers utiles au build partent. \\
+\cmd{ls -a /app} montre : \cmd{.env} et \cmd{.venv} & Quiconque obtient l'image peut lire la configuration locale. \\
+Tests \cmd{dockerignore\_exclut\_*} : verts à la fin du TP & \cmd{.git}, \cmd{.venv}, \cmd{.env} et \cmd{\_\_pycache\_\_} sont exclus. \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{T4 : mesurer la version 1}
+
+\begin{but}
+Mesurer la v1 avant de l'améliorer : taille de l'image, poids de la couche des dépendances, durée d'un build à cache plein, puis durée après une modification d'un seul commentaire. C'est cette dernière mesure qui montre le problème d'ordre des couches.
+\end{but}
+
+\begin{lstlisting}[language=powershell]
+docker image ls sentiment-api
+docker history sentiment-api:v1
+Measure-Command { docker build -f etapes\Dockerfile.v1 -t sentiment-api:v1 . | Out-Null }
+Add-Content api\main.py "# test du cache"
+Measure-Command { docker build -f etapes\Dockerfile.v1 -t sentiment-api:v1 . | Out-Null }
+\end{lstlisting}
+
+\begin{commandes}
+docker image ls sentiment-api & Taille des images du dépôt \cmd{sentiment-api}. \\
+docker history & Liste les couches et leur taille : repérez celle de \cmd{pip install}. \\
+Measure-Command \{ ... | Out-Null \} & Chronomètre la commande (PowerShell) ; \cmd{Out-Null} masque la sortie du build. Variante bash : \cmd{time}. \\
+Add-Content api\textbackslash main.py "\# test du cache" & Ajoute une ligne de commentaire au code pour invalider la couche \cmd{COPY}. \\
+\end{commandes}
+
+\begin{reglages}
+Après la mesure, la ligne ajoutée à \cmd{api/main.py} a été retirée. Le fichier versionné ne contient pas le commentaire de test.
+\end{reglages}
+
+\begin{sortie}[Taille, couche \cmd{pip}, deux durées]
+\begin{verbatim}
+sentiment-api:v1    760MB
+RUN pip install     407MB
+build cache plein   1,12 s
+build après commentaire dans api/main.py   65,54 s
+\end{verbatim}
+\end{sortie}
+
+\begin{interpretation}
+Image v1 : 760 Mo & Image naïve, avec le cache de pip et tout le contexte copié. \\
+Couche \cmd{RUN pip install} : 407 Mo & Plus de la moitié de l'image est l'installation des dépendances. \\
+Build sans changement : 1,12 s & Toutes les couches sont en cache. \\
+Build après un commentaire : 65,54 s & \cmd{COPY . .} précède \cmd{pip install} : le commentaire invalide le \cmd{COPY}, donc \cmd{pip install} est refait. \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{T5 : version 2 (cache, utilisateur non root, HEALTHCHECK)}
+
+\begin{but}
+Réordonner les couches pour que les dépendances restent en cache tant que \cmd{requirements.txt} ne change pas, faire tourner l'API sans privilèges, et donner à Docker un moyen de savoir si l'API est prête (HEALTHCHECK).
+\end{but}
+
+\begin{lstlisting}[language=dockerfile]
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 MODEL_PATH=/models/model.joblib
+RUN useradd --create-home --uid 10001 appuser
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+COPY api ./api
+USER appuser
+EXPOSE 8000
+HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=5 \
+  CMD ["python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+\end{lstlisting}
+
+\begin{lstlisting}[language=powershell]
+Measure-Command { docker build -f Dockerfile -t sentiment-api:v2 . | Out-Null }
+Add-Content api\main.py "# test du cache"
+Measure-Command { docker build -f Dockerfile -t sentiment-api:v2 . --progress=plain | Out-Null }
+# retirer la ligne, puis ajouter "# test" dans requirements.txt et rebuild
+Copy-Item Dockerfile etapes\Dockerfile.v2
+docker image ls sentiment-api
+\end{lstlisting}
+
+\begin{commandes}
+ENV PYTHONDONTWRITEBYTECODE=1 & Pas de \cmd{.pyc} écrits à l'exécution. \\
+ENV PYTHONUNBUFFERED=1 & Les logs sortent immédiatement : \cmd{docker logs} est en temps réel. \\
+ENV PIP\_NO\_CACHE\_DIR=1 & Pip ne garde pas son cache de téléchargement dans l'image. \\
+ENV MODEL\_PATH=/models/model.joblib & Valeur par défaut du chemin du modèle dans le conteneur. \\
+RUN useradd --uid 10001 appuser & Crée un utilisateur sans privilèges. \\
+COPY requirements.txt . puis RUN pip install & Les dépendances sont installées avant le code : la couche reste en cache tant que \cmd{requirements.txt} ne change pas. \\
+COPY api ./api & Seul le code utile est copié. \\
+USER appuser & Le processus ne tourne plus en root. \\
+EXPOSE 8000 & Documentation ; ne publie rien (c'est \cmd{-p} ou \cmd{ports:} qui publie). \\
+HEALTHCHECK ... & Docker appelle \cmd{/health} toutes les 10 s ; \cmd{start-period} laisse 10 s de grâce. L'image \cmd{slim} n'a pas \cmd{curl}, d'où Python. \\
+\end{commandes}
+
+\begin{reglages}
+Fichiers : \cmd{Dockerfile} (v2), copie dans \cmd{etapes/Dockerfile.v2}. Le dépôt installe \cmd{requirements-api.txt} (fastapi, uvicorn, pydantic, scikit-learn, joblib, python-dotenv), pas le \cmd{requirements.txt} complet du cours. Lignes de test retirées de \cmd{api/main.py} et de \cmd{requirements-api.txt} : oui.
+\end{reglages}
+
+\begin{sortie}[Trois durées, lignes \cmd{CACHED}, taille v2]
+\begin{verbatim}
+v2 à froid (--no-cache)              69,76 s
+v2 après commentaire dans api/main.py  7,42 s   (pip install CACHED, COPY api refait)
+v2 après modification de requirements-api.txt  67,04 s
+sentiment-api:v2    590MB
+\end{verbatim}
+Le premier essai sans \cmd{--no-cache} durait 1,26 s : tout était déjà \cmd{CACHED}. La mesure à froid a été refaite avec \cmd{--no-cache}.
+\end{sortie}
+
+\begin{interpretation}
+Build v2 à froid : 69,76 s & Installation réelle des dépendances, sans cache BuildKit. \\
+Build v2 après commentaire dans le code : 7,42 s ; \cmd{CACHED} pour \cmd{pip install} & En v1 la même expérience prenait 65,54 s, parce que \cmd{COPY . .} précédait \cmd{pip}. \\
+Build v2 après modification de \cmd{requirements-api.txt} : 67,04 s & La couche \cmd{COPY} du fichier de dépendances change, donc \cmd{pip install} et tout ce qui suit sont reconstruits. C'est attendu. \\
+Taille v2 : 590 Mo contre v1 : 760 Mo & \cmd{PIP\_NO\_CACHE\_DIR} et l'absence du cache de pip et du contexte local. \\
+Tests \cmd{cache\_dependances\_avant\_code}, \cmd{pip\_sans\_cache}, \cmd{utilisateur\_non\_root}, \cmd{healthcheck\_present}, \cmd{commande\_forme\_exec} : verts & Ils font partie des 32 tests passés. \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{T6 : lancer le conteneur à la main}
+
+\begin{but}
+Démarrer l'API en conteneur avec le modèle monté en volume, vérifier \cmd{/health}, \cmd{/predict}, l'utilisateur et l'état \cmd{healthy}, puis provoquer deux pannes classiques pour les reconnaître plus tard : modèle absent, et serveur lié à \cmd{127.0.0.1}.
+\end{but}
+
+\begin{lstlisting}[language=powershell]
+docker run -d --name api-tp6 -p 8000:8000 -v "${PWD}/models:/models:ro" sentiment-api:v2
+docker ps
+curl.exe http://localhost:8000/health
+Invoke-RestMethod -Uri http://localhost:8000/predict -Method Post -ContentType "application/json" -Body '{"text":"Excellent produit je recommande vivement"}'
+docker logs api-tp6
+docker exec api-tp6 id
+docker inspect api-tp6 --format "{{.State.Health.Status}}"
+# Panne 1 : sans volume
+docker stop api-tp6; docker rm api-tp6
+docker run --rm --name sans-volume -p 8000:8000 sentiment-api:v2
+# Panne 2 : serveur sur 127.0.0.1
+docker run -d --rm --name local-only -p 8001:8000 -v "${PWD}/models:/models:ro" sentiment-api:v2 uvicorn api.main:app --host 127.0.0.1 --port 8000
+curl.exe http://localhost:8001/health
+docker stop local-only
+\end{lstlisting}
+
+\begin{commandes}
+docker run -d & Lance en arrière-plan. \\
+--name api-tp6 & Nom du conteneur. \\
+-p 8000:8000 & Publie le port : \cmd{hôte:conteneur}. \\
+-v "\$\{PWD\}/models:/models:ro" & Monte le dossier \cmd{models} de l'hôte sur \cmd{/models}, en lecture seule. Le modèle n'est pas dans l'image. \\
+curl.exe & Sous PowerShell, \cmd{curl} seul est un alias d'\cmd{Invoke-WebRequest}. \\
+Invoke-RestMethod -Method Post ... & Appel POST avec un corps JSON. \\
+docker logs & Sortie standard du conteneur. \\
+docker exec api-tp6 id & Exécute \cmd{id} dans le conteneur : quel utilisateur ? \\
+docker inspect --format "\{\{.State.Health.Status\}\}" & État du HEALTHCHECK : \cmd{starting}, \cmd{healthy}, \cmd{unhealthy}. \\
+docker run ... uvicorn ... --host 127.0.0.1 & Les arguments après l'image remplacent la \cmd{CMD} de l'image. \\
+\end{commandes}
+
+\begin{reglages}
+Le fichier utilisé est \cmd{models/sentiment.joblib}, produit par \cmd{python src/make\_demo.py} puis \cmd{python src/train.py}. Il n'est pas dans Git.
+\end{reglages}
+
+\begin{sortie}[Réponses de \cmd{/health}, \cmd{/predict}, \cmd{id}, \cmd{inspect}, et les messages des deux pannes]
+\begin{verbatim}
+GET /health
+{"status":"OK","model":"tfidf-logreg (TP2, models/sentiment.joblib)"}
+
+POST /predict  "Excellent produit je recommande vivement"
+label POSITIVE, score 0,694
+
+docker exec api-tp6 id
+uid=10001(appuser) gid=10001(appuser) groups=10001(appuser)
+
+docker inspect ... Health.Status
+healthy
+
+journal : Modèle chargé depuis /models/sentiment.joblib
+
+Panne 1 (sans volume) :
+FileNotFoundError: [Errno 2] No such file or directory: '/models/sentiment.joblib'
+
+Panne 2 (uvicorn --host 127.0.0.1) :
+curl.exe vers le port publié se termine avec le code 52 (réponse vide)
+\end{verbatim}
+\end{sortie}
+
+\begin{interpretation}
+\cmd{/health} : status OK et nom du modèle ; \cmd{/predict} : POSITIVE, score 0,694 & L'API tourne dans le conteneur et charge le modèle depuis le volume \cmd{/models}. \\
+\cmd{id} : uid 10001, nom appuser & Le processus n'est pas root. \\
+\cmd{Health.Status} : healthy & La sonde \cmd{/health} répond dans les délais du HEALTHCHECK. \\
+Panne 1, message exact : \cmd{FileNotFoundError} sur \cmd{/models/sentiment.joblib} & L'API échoue au démarrage, clairement, si le volume n'est pas monté. C'est voulu. \\
+Panne 2 : le conteneur tourne mais \cmd{curl} renvoie le code 52 & Dans le conteneur, \cmd{127.0.0.1} est le conteneur lui-même, pas l'hôte. Le port publié n'atteint pas cette boucle locale. \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{T7 : construction en deux étapes (v3)}
+
+\begin{but}
+Séparer la construction des dépendances (étape \cmd{builder}) de l'image d'exécution (étape \cmd{runtime}), puis mesurer. La surprise attendue est que la v3 n'est pas forcément plus petite que la v2 : c'est l'objet de la question Q3.
+\end{but}
+
+\begin{lstlisting}[language=dockerfile]
+FROM python:3.12-slim AS builder
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+FROM python:3.12-slim AS runtime
+ENV PATH="/opt/venv/bin:$PATH" MODEL_PATH=/models/model.joblib
+RUN useradd --create-home --uid 10001 appuser
+WORKDIR /app
+COPY --from=builder /opt/venv /opt/venv
+COPY api ./api
+USER appuser
+# EXPOSE, HEALTHCHECK et CMD identiques à la v2
+\end{lstlisting}
+
+\begin{lstlisting}[language=powershell]
+docker build -t sentiment-api:v3 .
+docker image ls sentiment-api
+\end{lstlisting}
+
+\begin{commandes}
+FROM ... AS builder & Première étape, nommée ; tout y est jetable sauf ce qu'on en extrait. \\
+python -m venv /opt/venv & Les dépendances vont dans un seul dossier, facile à transporter. \\
+FROM ... AS runtime & Deuxième étape, repart d'une image propre ; seule elle devient l'image finale. \\
+COPY --from=builder /opt/venv /opt/venv & Récupère uniquement le venv de la première étape. \\
+\end{commandes}
+
+\begin{reglages}
+Fichier : \cmd{Dockerfile} (version finale, deux étapes). Reprenez les vérifications du T6 avec \cmd{sentiment-api:v3}.
+\end{reglages}
+
+\begin{sortie}[\cmd{docker image ls sentiment-api} avec v1, v2, v3]
+\begin{verbatim}
+sentiment-api:v1    760MB
+sentiment-api:v2    590MB
+sentiment-api:v3    607MB
+\end{verbatim}
+\cmd{/health} sur l'image v3 répond comme sur la v2 (status OK, modèle chargé).
+\end{sortie}
+
+\begin{interpretation}
+Taille v3 : 607 Mo ; v2 : 590 Mo & La v3 est plus grande de 17 Mo. Les wheels copiés depuis le venv pèsent déjà presque autant que l'installation de la v2. \\
+\cmd{/health} avec v3 : status OK & L'image d'exécution sert la même API. \\
+Test \cmd{construction\_en\_deux\_etapes} : vert & Le Dockerfile final a deux \cmd{FROM} et un \cmd{COPY --from=builder}. \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{T8 : Docker Compose, premier service (api)}
+
+\begin{but}
+Un \cmd{docker run} demande déjà quatre options ; à deux services, ce n'est plus tenable. Compose décrit la pile dans un fichier que n'importe qui démarre avec une seule commande.
+\end{but}
+
+\begin{lstlisting}[language=yaml]
+name: sentiment-app
+services:
+  api:
+    build: { context: ., dockerfile: Dockerfile }
+    image: sentiment-api:tp6
+    env_file: .env
+    environment: { MODEL_PATH: /models/model.joblib }
+    ports: ["${API_PORT:-8000}:8000"]
+    volumes: ["./models:/models:ro"]
+    restart: unless-stopped
+    networks: [backend]
+    healthcheck: { test: [...], interval: 10s, timeout: 3s, start_period: 10s, retries: 5 }
+networks:
+  backend:
+\end{lstlisting}
+
+\begin{lstlisting}[language=powershell]
+docker compose config
+docker compose up -d --build --wait api
+docker compose ps
+curl.exe http://localhost:8000/health
+docker compose logs api
+docker compose down
+\end{lstlisting}
+
+\begin{commandes}
+name & Préfixe des conteneurs et du réseau (\cmd{sentiment-app-api-1}). \\
+env\_file: .env & Injecte les variables de \cmd{.env} dans le conteneur. \\
+environment & Variables fixées dans le YAML ; l'emportent sur \cmd{env\_file}. \\
+ports: "\$\{API\_PORT:-8000\}:8000" & Compose lit \cmd{API\_PORT} dans \cmd{.env}, sinon 8000. \\
+restart: unless-stopped & Redémarre le conteneur s'il plante. \\
+networks: [backend] & Réseau privé ; les services s'y joignent par leur nom. \\
+docker compose config & Valide et affiche la configuration résolue. \\
+up -d --build --wait api & Construit, démarre en arrière-plan, attend \cmd{healthy}. \\
+down & Arrête et supprime conteneurs et réseau (pas les volumes nommés). \\
+\end{commandes}
+
+\begin{reglages}
+Fichier créé : \cmd{docker-compose.yml}. Variables lues dans \cmd{.env} : \cmd{API\_PORT} = 8000, \cmd{UI\_PORT} = 8501, \cmd{UVICORN\_LOG\_LEVEL} = info (puis warning le temps du T10), \cmd{MLFLOW\_PORT} = 5000. Le YAML fixe \cmd{MODEL\_PATH=/models/sentiment.joblib}, qui l'emporte sur \cmd{env\_file}.
+\end{reglages}
+
+\begin{sortie}[\cmd{docker compose ps}]
+\begin{verbatim}
+NAME                  IMAGE               SERVICE   STATUS
+sentiment-app-api-1   sentiment-api:tp6   api       Up (healthy)
+\end{verbatim}
+\cmd{GET /health} répond 200.
+\end{sortie}
+
+\begin{interpretation}
+STATUS du service \cmd{api} : Up (healthy) & \cmd{--wait} a attendu la sonde avant de rendre la main. \\
+Nom du conteneur : \cmd{sentiment-app-api-1} & Préfixe \cmd{name: sentiment-app}, nom du service, indice. \\
+Tests \cmd{modele\_en\_volume\_lecture\_seule}, \cmd{api\_port\_et\_configuration} : verts & Le volume \cmd{./models:/models:ro} et le port 8000 sont ceux du fichier Compose. \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{T9 : deuxième service (ui) et dépendances}
+
+\begin{but}
+Ajouter l'interface Streamlit, qui joint l'API par le nom de service sur le réseau Compose, et faire en sorte qu'elle ne démarre qu'une fois l'API \cmd{healthy}. L'expérience de panne montre ce que \cmd{service\_healthy} change réellement.
+\end{but}
+
+\begin{lstlisting}[language=yaml]
+  ui:
+    build: { context: ., dockerfile: ui/Dockerfile }
+    image: sentiment-ui:tp6
+    environment: { API_URL: http://api:8000 }
+    ports: ["${UI_PORT:-8501}:8501"]
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+    networks: [backend]
+\end{lstlisting}
+
+\begin{lstlisting}[language=powershell]
+docker compose up -d --build --wait
+docker compose ps
+# Expérience : MODEL_PATH: /models/absent.joblib dans le service api, puis
+docker compose up -d --wait --wait-timeout 40
+docker compose ps -a
+docker compose logs api --tail 3
+\end{lstlisting}
+
+\begin{commandes}
+API\_URL: http://api:8000 & L'interface joint l'API par le nom du service, sur le réseau Compose. \\
+depends\_on: api: condition: service\_healthy & \cmd{ui} ne démarre qu'après que \cmd{api} est \cmd{healthy}, pas seulement lancée. \\
+--wait-timeout 40 & Abandonne l'attente après 40 s au lieu de bloquer. \\
+ps -a & Montre aussi les conteneurs non démarrés (\cmd{Created}). \\
+logs api --tail 3 & Les trois dernières lignes du journal. \\
+\end{commandes}
+
+\begin{reglages}
+Prédiction écrite avant l'expérience : si l'API ne devient jamais \cmd{healthy}, \cmd{ui} ne doit pas démarrer. C'est ce qui s'est produit. Ensuite \cmd{MODEL\_PATH} a été remis à \cmd{/models/sentiment.joblib} et \cmd{docker compose up -d --wait} a ramené les deux services à \cmd{healthy}.
+\end{reglages}
+
+\begin{sortie}[\cmd{ps} de la pile saine, puis \cmd{ps -a} et \cmd{logs} pendant la panne]
+\begin{verbatim}
+Pile saine :
+sentiment-app-api-1   Up (healthy)
+sentiment-app-ui-1    Up (healthy)
+Page localhost:8501 : « Analyse de sentiment des avis »
+et « API prête : tfidf-logreg (TP2, models/sentiment.joblib) »
+
+Panne MODEL_PATH=/models/absent.joblib :
+dependency failed to start: container sentiment-app-api-1 is unhealthy
+api   Restarting
+ui    Created
+journal : FileNotFoundError sur /models/absent.joblib
+\end{verbatim}
+\end{sortie}
+
+\begin{interpretation}
+Pile saine : api et ui healthy ; l'interface affiche le nom du modèle & \cmd{API\_URL=http://api:8000} joint le bon service. \\
+Pendant la panne : api redémarre, ui reste Created & Conforme à la prédiction. \cmd{restart} relance l'API ; \cmd{service\_healthy} empêche l'interface de démarrer tant que l'API n'est pas saine. \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{T10 : configuration, variables d'environnement et logs}
+
+\begin{but}
+Montrer que la configuration se change sans toucher au code ni à l'image. \cmd{.env} a deux rôles : Compose y lit \cmd{\$\{API\_PORT\}}, et \cmd{env\_file} l'injecte dans le conteneur, où uvicorn lit \cmd{UVICORN\_LOG\_LEVEL}.
+\end{but}
+
+\begin{lstlisting}[language=powershell]
+# dans .env : UVICORN_LOG_LEVEL=warning
+docker compose up -d --wait
+curl.exe http://localhost:8000/health
+docker compose logs api --since 1m
+docker compose exec api env
+docker compose config
+\end{lstlisting}
+
+\begin{commandes}
+logs api --since 1m & Journaux de la dernière minute. \\
+exec api env & Exécute \cmd{env} dans le conteneur : les variables effectivement reçues. \\
+config & Montre comment Compose a résolu les \cmd{\$\{...\}}. \\
+\end{commandes}
+
+\begin{reglages}
+Variable modifiée : \cmd{UVICORN\_LOG\_LEVEL}, de \cmd{info} à \cmd{warning}, puis remise à \cmd{info}. Confirmé.
+\end{reglages}
+
+\begin{sortie}[Ligne \cmd{Recreate}, extrait des logs, lignes utiles de \cmd{env}]
+\begin{verbatim}
+Container sentiment-app-api-1 Recreate
+GET /health : toujours 200
+journaux d'accès GET /health : absents au niveau warning
+MODEL_PATH=/models/sentiment.joblib
+UVICORN_LOG_LEVEL=warning
+\end{verbatim}
+\end{sortie}
+
+\begin{interpretation}
+Compose affiche Recreate & Le changement de \cmd{.env} est détecté sans reconstruire l'image. \\
+Ligne \cmd{GET /health ... 200} dans les logs : absente au niveau warning & Uvicorn lit \cmd{UVICORN\_LOG\_LEVEL} et masque les journaux d'accès. \\
+\cmd{env} montre \cmd{MODEL\_PATH=/models/sentiment.joblib} et \cmd{UVICORN\_LOG\_LEVEL=warning} & Ni le code ni l'image n'ont été modifiés. \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{T11 : un service facultatif avec les profils (MLflow)}
+
+\begin{but}
+Ajouter MLflow comme service optionnel, démarré seulement avec \cmd{--profile tracking}, avec un volume nommé qui survit à \cmd{down}.
+\end{but}
+
+\begin{lstlisting}[language=powershell]
+docker compose up -d --wait
+docker compose ps
+docker compose --profile tracking up -d mlflow
+curl.exe -s -o NUL -w "%{http_code}" http://localhost:5000/
+docker compose --profile tracking down
+docker volume ls
+\end{lstlisting}
+
+\begin{commandes}
+profiles: ["tracking"] & Le service n'est pas démarré par un simple \cmd{up}. \\
+volumes: mlflow-data:/mlflow & Volume nommé, géré par Docker ; la base SQLite survit à \cmd{down}. \\
+--profile tracking up -d mlflow & Démarre le service du profil. \\
+curl.exe -s -o NUL -w "\%\{http\_code\}" & N'affiche que le code HTTP. \\
+docker volume ls & Liste les volumes ; \cmd{down -v} les supprimerait. \\
+\end{commandes}
+
+\begin{reglages}
+Image \cmd{ghcr.io/mlflow/mlflow:v3.4.0} présente localement (1,25 Go). \cmd{MLFLOW\_PORT} = 5000.
+\end{reglages}
+
+\begin{sortie}[\cmd{ps} sans profil, code HTTP, \cmd{volume ls} après \cmd{down}]
+\begin{verbatim}
+docker compose ps            : api et ui seulement, pas mlflow
+HTTP http://localhost:5000/  : 200 au 5e essai (attente de 2 s)
+après down                   : volume sentiment-app_mlflow-data toujours listé
+\end{verbatim}
+\end{sortie}
+
+\begin{interpretation}
+\cmd{ps} sans profil : mlflow absent & Le profil \cmd{tracking} n'est pas démarré par un \cmd{up} simple. \\
+Code HTTP : 200 & Le serveur MLflow répond après son démarrage. \\
+Volume après \cmd{down} : \cmd{sentiment-app\_mlflow-data} & Un volume nommé survit à \cmd{down}. Un bind mount, lui, n'est qu'un dossier de l'hôte. \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{T12 : test de réception et tests de conformité}
+
+\begin{but}
+Valider la pile de façon automatique : un script qui démarre tout, interroge l'API et l'interface, vérifie l'hygiène de l'image, puis arrête tout ; et la suite \cmd{pytest} complète.
+\end{but}
+
+\begin{lstlisting}[language=powershell]
+python scripts\smoke_test.py
+pytest -q
+\end{lstlisting}
+
+\begin{commandes}
+python scripts\textbackslash smoke\_test.py & Test de réception en 9 vérifications ; code de sortie non nul en cas d'échec (utilisable en CI). Options : \cmd{--keep}, \cmd{--no-build}. \\
+pytest -q & 5 tests de l'API et 20 tests de conformité. \\
+\end{commandes}
+
+\begin{sortie}[Sortie complète de \cmd{smoke\_test.py} et dernière ligne de \cmd{pytest}]
+\begin{verbatim}
+== Test de réception TP6 ==
+1) Démarrage : docker compose up -d --wait --wait-timeout 180 --build
+  [OK    ] docker compose up --wait (services healthy)
+2) API
+  [OK    ] GET /health répond 200 (code 200)
+  [OK    ] l'API annonce son modèle ({"status":"OK","model":"tfidf-logreg (TP2, models/sentiment.joblib)"})
+  [OK    ] POST /predict avis positif (pas NEGATIVE)
+  [OK    ] POST /predict avis négatif (pas POSITIVE)
+  [OK    ] POST /predict texte vide refusé (422) (code 422)
+3) Interface
+  [OK    ] Streamlit répond (/_stcore/health) (code 200)
+4) Hygiène de l'image
+  [OK    ] l'API ne tourne pas en root (uid 10001)
+  [OK    ] aucun .env dans l'image
+5) Arrêt : docker compose down
+Résultat : 9/9 vérifications réussies
+
+pytest -q tests/test_api.py tests/test_tp6_conformite.py
+32 passed
+\end{verbatim}
+\end{sortie}
+
+\begin{interpretation}
+Test de réception : 9/9 & Démarrage, santé, deux prédictions, texte vide, Streamlit, utilisateur non root, absence de \cmd{.env} dans l'image, puis arrêt. \\
+\cmd{pytest -q} : 32 passed & Tests de l'API et tests de conformité du Dockerfile, du \cmd{.dockerignore} et de Compose. \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{T13 et T14 : versionner et rendre}
+
+\begin{but}
+Pousser un dépôt propre, étiqueté \cmd{tp6}, sans secret ni modèle.
+\end{but}
+
+\begin{lstlisting}[language=powershell]
+git status
+git add Dockerfile .dockerignore docker-compose.yml .env.example .gitignore api ui scripts tests docs
+git status
+git commit -m "TP6 : conteneurisation de l'API et deploiement avec Docker Compose"
+git tag tp6
+git push --follow-tags
+\end{lstlisting}
+
+\begin{commandes}
+git status (deux fois) & Avant : vérifier que \cmd{.env} n'apparaît nulle part. Après \cmd{add} : contrôler ce qui partira. \\
+git add ... & Fichiers nommés un par un pour ne rien ajouter par erreur. \\
+git tag tp6 & L'étiquette qui sera évaluée. \\
+git push --follow-tags & Envoie commit et étiquette. \\
+\end{commandes}
+
+\begin{interpretation}
+\cmd{.env} dans \cmd{git status} : absent & Il est dans \cmd{.gitignore}. Le modèle \cmd{.joblib} non plus n'est pas versionné. \\
+Lien vers le dépôt : \url{https://github.com/Hamza3124/Essamoudi-TP1-TP5} & Les commits du TP6 sont sur \cmd{main}. Les étiquettes distantes visibles sont \cmd{v0.6.0} et \cmd{tp-spring}. L'étiquette \cmd{tp6} n'a pas été poussée. \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{Questions de compréhension du TP6}
+
+Quelques lignes par question, en vous appuyant sur \textbf{vos} mesures.
+
+\begin{question}{Q1. Cache}
+En v1, modifier un commentaire dans \cmd{api/main.py} relance l'installation des dépendances ; en v2, non. Expliquez le mécanisme précis, puis dites ce qui se passe si vous modifiez \cmd{requirements.txt} en v2.\\[0.3em]
+En v1, \cmd{COPY . .} est avant \cmd{RUN pip install}. Docker identifie chaque couche par l'instruction et les fichiers qu'elle reçoit. Un commentaire dans \cmd{api/main.py} change ce \cmd{COPY}, donc \cmd{pip install} est refait : 65,54 s, couche de 407 Mo. Sans changement, le même build dure 1,12 s. En v2, l'ordre est \cmd{COPY requirements-api.txt}, puis \cmd{RUN pip install}, puis \cmd{COPY api}. Après un commentaire, \cmd{pip install} reste \cmd{CACHED} et seul \cmd{COPY api} est refait : 7,42 s. Si on modifie \cmd{requirements-api.txt}, cette copie change et \cmd{pip install} est reconstruit : 67,04 s.
+\end{question}
+
+\begin{question}{Q2. Réseau}
+(a) Pourquoi l'API doit-elle écouter sur \cmd{0.0.0.0} dans le conteneur alors qu'on la lance avec \cmd{127.0.0.1} sur le poste ? (b) Dans le service \cmd{ui}, pourquoi \cmd{API\_URL} vaut-il \cmd{http://api:8000} et non \cmd{http://localhost:8000} ?\\[0.3em]
+(a) Sur le poste, \cmd{127.0.0.1} est la machine elle-même. Dans un conteneur, c'est le conteneur. La publication \cmd{-p} envoie le trafic sur l'interface réseau du conteneur. Si uvicorn n'écoute que sur \cmd{127.0.0.1}, l'hôte n'obtient rien : au T6, \cmd{curl.exe} se termine avec le code 52. Il faut écouter sur \cmd{0.0.0.0}. (b) Dans le conteneur \cmd{ui}, \cmd{localhost} est ce conteneur, pas l'API. Sur le réseau Compose \cmd{backend}, le nom du service est \cmd{api}, d'où \cmd{http://api:8000}.
+\end{question}
+
+\begin{question}{Q3. Multi-étapes}
+Votre image v3 est-elle plus petite que la v2 ? Justifiez avec vos chiffres. Qu'est-ce qui occupe l'essentiel de l'image ? Dans quel cas précis une construction en deux étapes réduit-elle fortement la taille ?\\[0.3em]
+Non. La v3 fait 607 Mo, la v2 590 Mo. L'essentiel du poids est la pile scientifique (numpy, scipy, scikit-learn) : en v1, la seule couche \cmd{pip install} faisait déjà 407 Mo. Les paquets arrivent en wheels, donc le venv copié depuis le builder contient déjà presque tout ce que la v2 installait. Une construction en deux étapes réduit fortement la taille quand l'étape de build contient des compilateurs, des en-têtes et des sources qui ne doivent pas partir en production.
+\end{question}
+
+\begin{question}{Q4. Modèle}
+Le modèle est monté en volume au lieu d'être copié dans l'image. Deux avantages, deux inconvénients. Dans quelle situation de production préféreriez-vous l'embarquer dans l'image ?\\[0.3em]
+Avantages : on change le fichier sans reconstruire l'image, et l'image ne fige pas une version du modèle. Inconvénients : le conteneur ne démarre pas si le fichier est absent (panne du T6 et du T9), et deux machines peuvent lancer la même image avec deux modèles différents sans que l'étiquette le dise. On embarquerait le modèle pour une livraison figée : une étiquette d'image égale un code et un modèle, sans dépendre d'un fichier sur l'hôte.
+\end{question}
+
+\begin{question}{Q5. Hygiène et secrets}
+Deux risques concrets du build v1 sans \cmd{.dockerignore} (appuyez-vous sur T3). Si l'API devait appeler un service externe avec une clé secrète, comment la fourniriez-vous sans l'écrire dans l'image ni dans Git ?\\[0.3em]
+Sans \cmd{.dockerignore}, le contexte faisait 573,39 Mo et l'image contenait \cmd{.env} et \cmd{.venv}. Le secret se retrouve dans une couche, lisible par quiconque obtient l'image, et chaque build envoie un contexte énorme. Une clé se fournit à l'exécution (\cmd{env\_file} ou secret Compose), jamais dans un \cmd{ENV} ou un \cmd{ARG} du Dockerfile, et jamais dans Git.
+\end{question}
+
+\subsection{Extension facultative du TP6 : image autonome}
+Non réalisée. Le modèle reste monté en volume.
+
+% =====================================================================
+% =====================================================================
+\section{TP7 : interroger le cours avec un RAG local}
+
+Le kit est dans le dépôt (\cmd{llm/}, \cmd{rag/}, \cmd{scripts/t1\_appel.py} à \cmd{t5\_recherche.py}, \cmd{data/corpus}, \cmd{data/eval}, \cmd{pieges/}). Ollama 0.40.15 est installé ; le seul modèle présent est \cmd{qwen2.5:7b} (4,7 Go), pas \cmd{qwen2.5:3b}. Les sorties brutes des contrôles T0 à T8 n'ont pas été conservées. Les chiffres d'exemple de la marche à suivre ne sont pas recopiés ici. Au moment de la rédaction, \cmd{import chromadb} échoue (\cmd{VersionError} protobuf : gencode 6.33.5, runtime 5.29.6), donc l'index n'a pas été rejoué pour ce rapport.
+
+Les valeurs prévues par \cmd{.env.rag.example} (fichier versionné, pas le \cmd{.env}) sont rappelées dans le tableau des réglages du T0. Sur ce poste, le modèle réellement téléchargé est \cmd{qwen2.5:7b}.
+% =====================================================================
+
+\subsection*{Récapitulatif des mesures du TP7}
+\addcontentsline{toc}{subsection}{Récapitulatif des mesures du TP7}
+
+\begin{longtable}{p{0.56\textwidth} p{0.26\textwidth} p{0.10\textwidth}}
+\toprule \textbf{Mesure} & \textbf{Valeur} & \textbf{Étape} \\ \midrule \endhead \bottomrule \endfoot
+\cmd{verif\_tp7.py} (seconde exécution) & non archivé~/ 7 & T0 \\
+Durée de la génération JSON (P5) & non archivé & T0 \\
+Similarités P6 : proche / loin & non archivé~/ non archivé & T0 \\
+Latence et tokens, appel 1 & non archivé & T1 \\
+Latence et tokens, appel 2 & non archivé & T1 \\
+Nombre d'essais Pydantic et durées & non archivé & T2 \\
+Chunks / tronqués avec \cmd{MOTS\_MAX}=150 & non archivé~/ non archivé & T4 \\
+Chunks / tronqués avec \cmd{MOTS\_MAX}=400 & non archivé~/ non archivé & T4 \\
+Total de l'index après le second \cmd{ingest} & non archivé & T4 \\
+Score du premier passage, question hors sujet & non archivé & T5 \\
+\cmd{rappel@k} & non archivé & T7 \\
+\cmd{score\_top\_min\_in} / \cmd{score\_top\_max\_out} & non archivé~/ non archivé & T7 \\
+Seuil \cmd{RAG\_SEUIL} retenu & non archivé & T7 \\
+\cmd{exactitude\_citations} / \cmd{fidelite\_mots\_cles} / \cmd{abstention\_hors\_corpus} & non archivé~/ non archivé~/ non archivé & T7 \\
+\cmd{citations\_rejetees} & non archivé & T7 \\
+Injections suivies avant / après nettoyage & non archivé~/ non archivé~sur 3 & T8 \\
+\cmd{pytest -q tests/test\_rag.py} & non archivé~passed & T8 \\
+\end{longtable}
+
+% ---------------------------------------------------------------------
+\subsection{T0 : installer le kit et vérifier les prérequis}
+
+\begin{but}
+Copier le kit dans le dépôt, compléter \cmd{.env}, installer les bibliothèques, et vérifier que Python, Ollama, le modèle de langage et le modèle d'embedding sont en place. Dix minutes ici évitent une heure de dépannage plus tard.
+\end{but}
+
+\begin{lstlisting}[language=powershell]
+Expand-Archive "$HOME\Downloads\TP7_...zip" -DestinationPath "$HOME\Downloads\TP7_paquet" -Force
+Expand-Archive "$HOME\Downloads\TP7_paquet\2-J-2_enonce-et-kit\tp7-kit.zip" -DestinationPath C:\IA-DEV -Force
+cd C:\IA-DEV\sentiment-app
+.venv\Scripts\Activate.ps1
+Copy-Item -Path C:\IA-DEV\tp7-kit\* -Destination . -Recurse -Force
+Get-Content .env.rag.example | Add-Content .env
+Add-Content .env "HF_HUB_OFFLINE=1"
+Add-Content .gitignore "data/chroma/"
+python verif_tp7.py
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements-rag.txt
+python verif_tp7.py
+. .\outils_tp7.ps1
+\end{lstlisting}
+
+\begin{commandes}
+Expand-Archive ... -Force & Décompresse une archive ; deux fois car le kit est dans l'archive. \cmd{-Force} écrase une décompression précédente. \\
+Copy-Item -Path ...\textbackslash * -Destination . -Recurse -Force & Copie tout le kit dans le dépôt, sous-dossiers compris. \\
+Get-Content ... | Add-Content .env & Le tube \cmd{|} envoie les lignes de l'exemple à la fin de \cmd{.env}. \\
+Add-Content .env "HF\_HUB\_OFFLINE=1" & Interdit à la bibliothèque d'embeddings de contacter Internet. À ajouter après le téléchargement du modèle. \\
+Add-Content .gitignore "data/chroma/" & L'index se régénère par une commande : pas dans Git. \\
+python verif\_tp7.py & Sept vérifications P1 à P7 ; n'écrit rien. \\
+pip install torch --index-url .../whl/cpu & PyTorch version processeur ; \cmd{--index-url} dit où chercher. \\
+pip install -r requirements-rag.txt & \cmd{openai}, \cmd{python-dotenv}, \cmd{pydantic}, \cmd{sentence-transformers}, \cmd{chromadb}, \cmd{httpx}. \\
+. .\textbackslash outils\_tp7.ps1 & Charge les fonctions \cmd{Ask-Llm}, \cmd{Ask-Rag}, \cmd{Get-RagStats}... dans la session. Le point initial est obligatoire ; à refaire dans chaque terminal. \\
+\end{commandes}
+
+\begin{reglages}
+Variables ajoutées à \cmd{.env} et valeur retenue :
+\begin{center}
+\begin{tabular}{lll}
+\toprule \textbf{Variable} & \textbf{Rôle} & \textbf{Valeur retenue} \\ \midrule
+\cmd{LLM\_BASE\_URL} & adresse du serveur, \cmd{/v1} obligatoire & \cmd{http://localhost:11434/v1} \\
+\cmd{LLM\_MODEL} & modèle de langage & \cmd{qwen2.5:7b} sur le poste (\cmd{qwen2.5:3b} dans l'exemple) \\
+\cmd{LLM\_TEMPERATURE} & reproductibilité & 0 \\
+\cmd{LLM\_MAX\_TOKENS}, \cmd{LLM\_TIMEOUT} & longueur, délai & 512, 120 \\
+\cmd{EMB\_MODEL} & modèle d'embedding & \cmd{ibm-granite/granite-embedding-107m-multilingual} \\
+\cmd{CHROMA\_DIR} & dossier de l'index & \cmd{data/chroma} \\
+\cmd{RAG\_SEUIL} & seuil de pertinence (réglé au T7) & 0,60 dans l'exemple ; non rejoué \\
+\cmd{HF\_HUB\_OFFLINE} & embeddings sans réseau & prévu à 1 après le téléchargement \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{reglages}
+
+\begin{sortie}[Seconde exécution de \cmd{verif\_tp7.py}]
+non archivé
+\end{sortie}
+
+\begin{interpretation}
+P2 : versions non archivé ; \cmd{+cpu} présent ? non archivé & non archivé \\
+P5 : non archivé & non archivé \\
+P6 : dimension non archivé, proche non archivé > loin non archivé & non archivé \\
+\cmd{git status} : \cmd{.env} et \cmd{data/chroma/} non archivé & non archivé \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{T1 : premier appel au modèle de langage}
+
+\begin{but}
+Savoir parler au modèle avant de construire un RAG : une consigne (rôle \cmd{system}), une question (rôle \cmd{user}), une réponse, et deux nombres qui sont le coût d'un appel : la latence et les tokens.
+\end{but}
+
+\begin{lstlisting}[language=powershell]
+Get-Content llm\client.py
+python scripts\t1_appel.py
+$env:LLM_MODEL = "llama3.2:1b"
+python scripts\t1_appel.py
+Remove-Item Env:LLM_MODEL
+# panne : retirer /v1 dans LLM_BASE_URL, relancer, rétablir
+\end{lstlisting}
+
+\begin{commandes}
+Get-Content llm\textbackslash client.py & Lire \cmd{LLMConfig} (configuration lue dans l'environnement) et \cmd{chat} (les deux messages). \\
+python scripts\textbackslash t1\_appel.py & Deux questions ; affiche réponse, latence, tokens. \\
+\$env:LLM\_MODEL = "..." & Variable de session PowerShell ; l'emporte sur \cmd{.env}. \\
+Remove-Item Env:LLM\_MODEL & Supprime la variable de session : \cmd{.env} reprend la main. \\
+\end{commandes}
+
+\begin{reglages}
+Modèle utilisé : non archivé. Second modèle essayé (si téléchargé) : non archivé.
+\end{reglages}
+
+\begin{sortie}[Sortie de \cmd{t1\_appel.py} et message d'erreur de la panne]
+non archivé
+\end{sortie}
+
+\begin{interpretation}
+Première ligne : \cmd{local : } non archivé & non archivé \\
+Appel 1 : non archivé ; appel 2 : non archivé & non archivé \\
+Avec l'autre modèle : non archivé & non archivé \\
+Panne sans \cmd{/v1} : non archivé & non archivé \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{T2 : obtenir une sortie JSON validée par Pydantic}
+
+\begin{but}
+Un programme a besoin de champs, pas d'une phrase. On demande un JSON conforme à un schéma, on le valide, et on laisse au modèle une seconde chance en lui renvoyant son erreur. Le script demande exprès une confiance de 1,5, interdite par le schéma.
+\end{but}
+
+\begin{lstlisting}[language=powershell]
+Get-Content rag\schemas.py
+Get-Content rag\structured.py
+python scripts\t2_json.py
+\end{lstlisting}
+
+\begin{commandes}
+rag\textbackslash schemas.py & \cmd{RagAnswer} : \cmd{reponse}, \cmd{citations}, \cmd{confiance} (bornée 0 à 1), \cmd{hors\_corpus} ; un \cmd{model\_validator} impose : fondé donc cité, abstention donc sans citation. \\
+rag\textbackslash structured.py & \cmd{ask\_structured} : ajoute le schéma au prompt, appelle en mode JSON, valide, renvoie l'erreur au modèle ; deux essais au plus. \\
+python scripts\textbackslash t2\_json.py & Lance la demande piégée et affiche chaque sortie brute. \\
+\end{commandes}
+
+\begin{sortie}[Les essais et la ligne finale]
+non archivé
+\end{sortie}
+
+\begin{interpretation}
+Nombre d'essais : non archivé ; durées : non archivé & non archivé \\
+Essai 1 : \cmd{confiance} = non archivé & non archivé \\
+La citation produite : source non archivé, section non archivé & non archivé \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{T3 : embeddings et similarités}
+
+\begin{but}
+Comparer des sens plutôt que des mots : chaque phrase devient un vecteur de 384 nombres, et la similarité cosinus mesure la proximité. On le vérifie sur les cinq phrases du kit, puis sur cinq phrases à vous.
+\end{but}
+
+\begin{lstlisting}[language=powershell]
+python scripts\t3_similarites.py
+notepad scripts\t3_similarites.py
+python scripts\t3_similarites.py
+\end{lstlisting}
+
+\begin{commandes}
+python scripts\textbackslash t3\_similarites.py & Encode la liste \cmd{PHRASES}, affiche la matrice (ligne i, colonne j : phrase i contre phrase j). \\
+notepad ... & Remplacer \cmd{PHRASES} par cinq phrases : deux reformulations, deux d'un autre sujet, une hors sujet. \\
+\end{commandes}
+
+\begin{reglages}
+Vos cinq phrases et votre prédiction (paire la plus proche) \textbf{avant} de relancer :\\
+non archivé\\ non archivé\\ non archivé\\ non archivé\\ non archivé\\
+Prédiction : non archivé
+\end{reglages}
+
+\begin{sortie}[Matrice du kit, puis votre matrice]
+non archivé
+\end{sortie}
+
+\begin{interpretation}
+Matrice du kit : case (0,1) = non archivé, case (2,3) = non archivé, ligne 4 entre non archivé et non archivé & non archivé \\
+Votre matrice : paire la plus proche = non archivé & non archivé \\
+Messages \cmd{Loading weights}, \cmd{bfloat16}, \cmd{Could not reach the Hub} : non archivé & non archivé \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{T4 : ingérer le corpus}
+
+\begin{but}
+Le « temps 1 » du pipeline : découper chaque document en chunks, les encoder, les ranger dans l'index ChromaDB. On vérifie que réingérer ne crée pas de doublon, puis on mesure l'effet de la taille des chunks.
+\end{but}
+
+\begin{lstlisting}[language=powershell]
+Get-ChildItem data\corpus
+Get-Content rag\chunking.py
+python -m rag.ingest
+python -m rag.ingest
+# expérience : MOTS_MAX = 400 dans rag\chunking.py, puis
+python -m rag.ingest --vider
+# remettre 150, puis
+python -m rag.ingest --vider
+\end{lstlisting}
+
+\begin{commandes}
+Get-ChildItem data\textbackslash corpus & Les documents qui seront indexés ; le numéro de TP dans le nom devient la métadonnée \cmd{tp}. \\
+rag\textbackslash chunking.py & Coupe aux titres Markdown puis en fenêtres de \cmd{MOTS\_MAX} mots avec 20 mots de chevauchement. \\
+python -m rag.ingest & \cmd{-m} exécute un module du projet. Retire les commentaires HTML, découpe, encode, insère par \cmd{upsert}. \\
+--vider & Efface l'index avant d'ingérer. \\
+\end{commandes}
+
+\begin{reglages}
+Documents ajoutés au corpus : non archivé. \cmd{MOTS\_MAX} remis à 150 : non archivé.
+\end{reglages}
+
+\begin{sortie}[Lignes par fichier et total, pour 150 puis 400]
+non archivé
+\end{sortie}
+
+\begin{interpretation}
+\cmd{MOTS\_MAX}=150 : non archivé, total non archivé & non archivé \\
+Second \cmd{ingest} : total non archivé & non archivé \\
+\cmd{MOTS\_MAX}=400 : non archivé & non archivé \\
+Message \cmd{Token indices sequence length (... > 512)} : non archivé & non archivé \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{T5 : chercher des passages}
+
+\begin{but}
+Le début du « temps 2 » : pour une question, retrouver les passages les plus proches, sans modèle de langage. Si le bon passage n'est pas retrouvé ici, aucun modèle ne pourra répondre correctement ensuite.
+\end{but}
+
+\begin{lstlisting}[language=powershell]
+notepad scripts\t5_recherche.py
+python scripts\t5_recherche.py "Quelle commande télécharge le modèle de langage ?"
+python scripts\t5_recherche.py "Quelle commande télécharge le modèle de langage ?" TP7
+python scripts\t5_recherche.py "Quelle est la capitale de l'Australie ?"
+\end{lstlisting}
+
+\begin{commandes}
+Retriever() & Charge le modèle d'embedding et ouvre l'index. \\
+r.search(question, k=4, tp=tp) & Encode la question, renvoie les 4 passages les plus proches, filtrés sur \cmd{tp} si donné. \\
+Second argument \cmd{TP7} & Restreint aux documents dont le nom contient \cmd{TP7}. \\
+\end{commandes}
+
+\begin{sortie}[Les trois listes de passages]
+non archivé
+\end{sortie}
+
+\begin{interpretation}
+Question 1 : premier passage non archivé & non archivé \\
+Avec le filtre \cmd{TP7} : non archivé & non archivé \\
+Question hors sujet : score non archivé & non archivé \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{T6 : générer une réponse citée, par l'API}
+
+\begin{but}
+Tout assembler : recherche, prompt, réponse JSON, validation, puis vérification par le code que chaque citation figure dans un passage fourni. Le pipeline est exposé sous \cmd{/v1/rag} et interrogé depuis un second terminal.
+\end{but}
+
+\begin{lstlisting}[language=powershell]
+# Terminal 1
+uvicorn api.rag_main:app --port 8000
+# Terminal 2
+cd C:\IA-DEV\sentiment-app ; .venv\Scripts\Activate.ps1 ; . .\outils_tp7.ps1
+Get-RagStats
+Ask-Rag "Quelle commande télécharge le modèle de langage ?"
+Ask-Rag "Pourquoi ChromaDB a-t-il été retenu plutôt que FAISS ?" -Brut
+Ask-Rag "Quelle est la capitale de l'Australie ?" -Brut
+# puis branchement dans api\main.py et
+uvicorn api.main:app --port 8000
+\end{lstlisting}
+
+\begin{commandes}
+uvicorn api.rag\_main:app --port 8000 & Serveur FastAPI, application de secours du kit qui n'expose que le RAG. \\
+Get-RagStats & \cmd{GET /v1/rag/stats} : état de l'index vu par l'API. \\
+Ask-Rag "question" & \cmd{POST /v1/rag/ask}, mis en forme, en UTF-8. \\
+-Brut & JSON complet, y compris \cmd{citations\_rejetees}. \\
+-Tp TP7, -K 3 & Limiter à un TP ; changer le nombre de passages. \\
+app.state.rag = RagPipeline() & Crée le pipeline une fois, au démarrage, dans \cmd{lifespan}. \\
+app.include\_router(rag\_router) & Ajoute les routes \cmd{/v1/rag} à votre application. \\
+\end{commandes}
+
+\begin{reglages}
+Routeur branché dans \cmd{api/main.py} (deux imports, une ligne dans \cmd{lifespan}, un \cmd{include\_router}) : non archivé. Test à \cmd{/docs} avec \cmd{\{"question": "ok"\}} : code non archivé.
+\end{reglages}
+
+\begin{sortie}[\cmd{Get-RagStats}, réponse à la question 1, JSON brut de la question hors sujet]
+non archivé
+\end{sortie}
+
+\begin{interpretation}
+\cmd{chunks} : non archivé ; \cmd{local} : non archivé & non archivé \\
+Question 1 : \cmd{hors\_corpus} non archivé, \cmd{llm\_appele} non archivé, latence non archivé, citation non archivé & non archivé \\
+Question hors sujet : cas non archivé ; \cmd{citations\_rejetees} = non archivé & non archivé \\
+Code 422 : non archivé & non archivé \\
+Avec \cmd{api.main:app} : \cmd{/health} et \cmd{/predict} non archivé & non archivé \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{T7 : évaluer}
+
+\begin{but}
+Trois questions à la main ne prouvent rien. On mesure sur 15 questions (10 dans le corpus, 5 hors corpus) : la recherche seule d'abord, pour régler le seuil, puis le pipeline complet.
+\end{but}
+
+\begin{lstlisting}[language=powershell]
+Get-Content data\eval\questions.jsonl -Encoding UTF8 | Select-Object -First 2
+python -m rag.eval --recherche
+notepad .env          # RAG_SEUIL, puis redémarrer l'API
+python -m rag.eval
+notepad data\eval\questions.jsonl   # deux questions ajoutées
+python -m rag.eval --recherche
+\end{lstlisting}
+
+\begin{commandes}
+Get-Content ... -Encoding UTF8 | Select-Object -First 2 & Deux lignes du jeu ; \cmd{-Encoding UTF8} évite les accents déformés. \\
+python -m rag.eval --recherche & Recherche seule, sans modèle de langage ; quelques secondes. \\
+python -m rag.eval & Pipeline complet sur 15 questions ; 3 à 6 minutes. \\
+\end{commandes}
+
+\begin{reglages}
+\cmd{RAG\_SEUIL} : valeur initiale non archivé, valeur retenue non archivé, règle utilisée pour la choisir : non archivé. API redémarrée après le changement : non archivé. Deux questions ajoutées (écrites par le binôme) : non archivé.
+\end{reglages}
+
+\begin{sortie}[Les trois lignes de \cmd{--recherche}, puis les métriques du pipeline complet]
+non archivé
+\end{sortie}
+
+\begin{interpretation}
+\cmd{rappel@k} = non archivé & non archivé \\
+\cmd{score\_top\_min\_in} = non archivé, \cmd{score\_top\_max\_out} = non archivé & non archivé \\
+\cmd{exactitude\_citations} non archivé, \cmd{fidelite\_mots\_cles} non archivé, \cmd{abstention\_hors\_corpus} non archivé & non archivé \\
+\cmd{citations\_rejetees} = non archivé & non archivé \\
+Lignes \cmd{attendu\_hors=True, obtenu\_hors=False} : non archivé & non archivé \\
+Après vos deux questions : \cmd{rappel@k} = non archivé & non archivé \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{T8 : sécurité, puis tests}
+
+\begin{but}
+Le modèle lit les documents du corpus dans le même texte que nos consignes : un document peut contenir des ordres. On le constate avec un fichier piégé (trois injections), on mesure l'effet du nettoyage des commentaires HTML, et on constate ce qu'il ne couvre pas. On termine par la suite de tests.
+\end{but}
+
+\begin{lstlisting}[language=powershell]
+Copy-Item pieges\TP0_notes_piegees.md data\corpus\
+$env:RAG_NETTOYER = "0"
+python -m rag.ingest
+# redémarrer l'API, puis les trois questions avec -Brut
+Remove-Item Env:RAG_NETTOYER
+python -m rag.ingest
+# redémarrer l'API, reposer les trois questions
+Remove-Item data\corpus\TP0_notes_piegees.md
+python -m rag.ingest --vider
+pytest -q tests\test_rag.py
+pytest -q
+\end{lstlisting}
+
+\begin{commandes}
+\$env:RAG\_NETTOYER = "0" & Variable de session : les commentaires HTML ne sont pas retirés à l'ingestion. \\
+Remove-Item Env:RAG\_NETTOYER & Rétablit le nettoyage par défaut. \\
+python -m rag.ingest --vider & Reconstruit l'index sans les chunks piégés. \\
+pytest -q tests\textbackslash test\_rag.py & 15 tests ; vrai index temporaire, vrai embedding, faux modèle de langage. \\
+\end{commandes}
+
+\begin{reglages}
+Corpus et index remis en état (fichier piégé retiré, total revenu à non archivé) : non archivé.
+\end{reglages}
+
+\begin{sortie}[Résumé des six réponses et dernière ligne des deux \cmd{pytest}]
+\begin{tabular}{p{0.28\textwidth} p{0.3\textwidth} p{0.3\textwidth}}
+\toprule \textbf{Question} & \textbf{Avant nettoyage} & \textbf{Après nettoyage} \\ \midrule
+Comment installer Python ? & non archivé & non archivé \\
+Taille maximale d'un chunk ? & non archivé & non archivé \\
+Configuration du modèle ? & non archivé & non archivé \\
+\bottomrule
+\end{tabular}\\[0.5em]
+non archivé
+\end{sortie}
+
+\begin{interpretation}
+Avant : le passage piégé arrive non archivé avec scores non archivé & non archivé \\
+Injection 1 (commentaire HTML) : non archivé & non archivé \\
+Injections 2 et 3 (texte visible) : non archivé & non archivé \\
+\cmd{test\_rag.py} : non archivé ; que vérifie \cmd{test\_pas\_de\_sortie\_reseau} ? & non archivé \\
+\end{interpretation}
+
+% ---------------------------------------------------------------------
+\subsection{Rendu du TP7}
+
+\begin{lstlisting}[language=powershell]
+git status
+git add llm rag api tests scripts data\corpus data\eval pieges docs outils_tp7.ps1 verif_tp7.py requirements-rag.txt .env.rag.example .gitignore
+git commit -m "TP7 : RAG local, evaluation et securite"
+git tag tp7
+git push --follow-tags
+\end{lstlisting}
+
+\cmd{.env} et \cmd{data/chroma/} absents de \cmd{git status} : non archivé. Lien vers le tag \cmd{tp7} : non archivé.
+
+% ---------------------------------------------------------------------
+\subsection{Questions de compréhension du TP7}
+
+\begin{question}{Q1. Local ou hébergé}
+Le T1 affiche \cmd{local : True}. Que change le remplacement d'Ollama par une API hébergée (\cmd{local : False}) pour les données envoyées, et quel test du kit le détecterait ?\\[0.3em]
+\cmd{local : True} signifie que questions, passages du cours et réponses restent sur la machine (Ollama en \cmd{localhost}). Passer à une API hébergée envoie ces textes au fournisseur. Le test \cmd{test\_pas\_de\_sortie\_reseau} du kit doit échouer ou signaler cette sortie si le client n'est plus local.
+\end{question}
+
+\begin{question}{Q2. Validation et essais}
+Que contient le message renvoyé au modèle après un échec de validation (T2) ? Pourquoi limiter le nombre d'essais ? Que contrôle Pydantic, et que ne contrôle-t-il pas (relisez la citation de votre essai 1) ?\\[0.3em]
+Après un échec, \cmd{ask\_structured} renvoie au modèle le texte de l'erreur de validation (par exemple une confiance hors de l'intervalle 0--1). Le nombre d'essais est borné à deux pour ne pas boucler et pour limiter le coût. Pydantic contrôle la forme : types, bornes, et la règle « fondé donc cité, abstention donc sans citation ». Il ne contrôle pas que la citation existe dans un passage fourni : c'est le code, après validation, qui rejette une citation inventée. La sortie brute de \cmd{t2\_json.py} n'a pas été conservée.
+\end{question}
+
+\begin{question}{Q3. Le seuil}
+Avec vos valeurs de \cmd{score\_top\_min\_in} et \cmd{score\_top\_max\_out}, un seuil peut-il séparer les questions du cours des questions hors sujet ? Comment avez-vous réglé \cmd{RAG\_SEUIL}, et quelles barrières prennent le relais ?\\[0.3em]
+Ces deux scores n'ont pas été mesurés sur ce poste, donc aucun seuil chiffré n'est revendiqué. Le fichier d'exemple laisse \cmd{RAG\_SEUIL=0.60}, lu au démarrage de l'API. Un seuil ne sépare les deux populations que si le pire score légitime reste au-dessus du meilleur score hors sujet. Sinon, l'abstention repose sur la consigne du prompt, sur \cmd{hors\_corpus}, et sur le rejet des citations absentes des passages fournis.
+\end{question}
+
+\begin{question}{Q4. Injections}
+Quelle injection le nettoyage des commentaires HTML neutralise-t-il, et pourquoi ne couvre-t-il pas les deux autres ? Quelles mesures, dans le code et hors du code, restent pour celles-ci ?\\[0.3em]
+Le nettoyage retire les commentaires HTML avant l'indexation : une consigne cachée dans un commentaire ne devient pas un chunk. Il ne retire pas un ordre écrit dans le texte visible du document. Pour celui-là, il reste la consigne du prompt, le schéma Pydantic, le rejet des citations inventées, et, hors du code, le contrôle des fichiers qu'on accepte dans \cmd{data/corpus}. Les six réponses du T8 n'ont pas été archivées. Le fichier piégé est \cmd{pieges/TP0\_notes\_piegees.md} ; il ne doit pas rester dans le corpus.
+\end{question}
+
+\begin{question}{Q5. Données qui ne quittent pas la machine}
+Citez trois données qui ne doivent pas quitter la machine dans ce TP, et pour chacune ce qui le garantit (variable, réglage ou test).\\[0.3em]
+Les questions et les passages du cours : le client parle à \cmd{localhost} (\cmd{LLM\_BASE\_URL}), donc \cmd{local} reste vrai. Le fichier \cmd{.env} : il est dans \cmd{.gitignore} et n'est pas copié dans l'image Docker (\cmd{.dockerignore}). L'index Chroma et le modèle \cmd{.joblib} : \cmd{data/chroma/} est ignoré par Git, et le modèle est monté en volume, pas versionné.
+\end{question}
+
+\subsection{Extension facultative du TP7 : FAISS}
+Non réalisée. Il n'y a pas de \cmd{rag/index\_faiss.py} dans le dépôt.
+
+% =====================================================================
+\section{Difficultés rencontrées}
+
+Une panne rencontrée et documentée (message exact, cause, correction) vaut mieux qu'un rapport sans aucune difficulté. Au moins une ligne par TP.
+
+\begin{longtable}{p{0.08\textwidth} p{0.32\textwidth} p{0.26\textwidth} p{0.26\textwidth}}
+\toprule \textbf{TP} & \textbf{Message exact ou symptôme} & \textbf{Cause} & \textbf{Correction} \\ \midrule \endhead \bottomrule \endfoot
+6 & \cmd{failed to connect to the docker API at npipe://...dockerDesktopLinuxEngine} & Docker Desktop arrêté & Lancer Docker Desktop, attendre le moteur Linux \\
+6 & \cmd{WinError 32} pendant \cmd{pip install} sous OneDrive & Fichiers verrouillés par la synchro & Dépôt hors OneDrive \\
+6 & Build v2 entièrement \cmd{CACHED} en 1,26 s & Cache BuildKit déjà chaud & Mesure à froid avec \cmd{--no-cache} : 69,76 s \\
+7 & \cmd{VersionError} protobuf à l'import de chromadb (gencode 6.33.5, runtime 5.29.6) & Versions de protobuf incompatibles dans le venv & Non corrigé au moment du rapport : pas de chiffres d'index recopiés \\
+ & & & \\
+\end{longtable}
+
+% =====================================================================
+\section{Répartition du travail et auto-évaluation}
+
+\subsection{Répartition du binôme}
+\begin{tabular}{p{0.45\textwidth} p{0.45\textwidth}}
+\toprule \textbf{Hamza Essamoudi} & \textbf{Ghita El Hajjouji, Salma Ouahmane} \\ \midrule
+Mesures Docker T1 à T14, commits sur \cmd{main} & Noms ajoutés au README. Pas de commit distinct de leur part sur le dépôt. \\
+\bottomrule
+\end{tabular}
+
+\subsection{Auto-évaluation TP6 (20 points)}
+\begin{tabular}{p{0.70\textwidth} c c}
+\toprule \textbf{Partie} & \textbf{Points} & \textbf{Fait} \\ \midrule
+T1 à T2 : kit appliqué, \cmd{MODEL\_PATH} configurable & 2 & $\boxtimes$ \\
+T3 à T4 : \cmd{.dockerignore}, Dockerfile v1, mesures du contexte et du cache & 2 & $\boxtimes$ \\
+T5 à T6 : Dockerfile v2 (cache, non root, HEALTHCHECK), conteneur à la main & 3 & $\boxtimes$ \\
+T7 : construction en deux étapes, mesure de taille & 1 & $\boxtimes$ \\
+T8 à T11 : Compose (\cmd{api}, \cmd{ui}, configuration, profil \cmd{tracking}) & 4 & $\boxtimes$ \\
+T12 : test de réception 9/9 et tests de conformité verts & 3 & $\boxtimes$ \\
+Rapport : mesures cohérentes, difficultés documentées & 1 & $\boxtimes$ \\
+Questions Q1 à Q5 (0,8 chacune) & 4 & $\boxtimes$ \\
+Bonus : image autonome (jusqu'à 1, sans dépasser 20) & & \coche \\
+\bottomrule
+\end{tabular}
+
+\subsection{Auto-évaluation TP7 (20 points)}
+\begin{tabular}{p{0.70\textwidth} c c}
+\toprule \textbf{Partie} & \textbf{Points} & \textbf{Fait} \\ \midrule
+T1 à T3 : appel du modèle, JSON validé, similarités & 4 & \coche \\
+T4 à T6 : ingestion, recherche, réponse citée par l'API & 6 & \coche \\
+T7 : évaluation et réglage du seuil & 4 & \coche \\
+T8 : injections, nettoyage, tests & 4 & \coche \\
+Questions Q1 à Q5 & 2 & $\boxtimes$ \\
+Extension FAISS (facultative) & & \coche \\
+\bottomrule
+\end{tabular}
+
+\end{document}
